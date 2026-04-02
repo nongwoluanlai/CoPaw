@@ -11,6 +11,7 @@ from copaw.providers.openai_chat_model_compat import (
     _sanitize_tool_call,
 )
 from copaw.providers.registry import get_chat_model_class
+from copaw.providers.responses_model import OpenAIResponsesChatModel
 
 
 class CompatHarnessOpenAIChatModel(OpenAIChatModelCompat):
@@ -63,6 +64,13 @@ def _make_chunk(tool_calls: list[Any]) -> Any:
 
 async def test_registry_maps_openai_model_to_compat() -> None:
     assert get_chat_model_class("OpenAIChatModel") is OpenAIChatModelCompat
+
+
+async def test_registry_maps_responses_model() -> None:
+    assert (
+        get_chat_model_class("OpenAIResponsesChatModel")
+        is OpenAIResponsesChatModel
+    )
 
 
 async def test_stream_parser_skips_tool_call_without_function() -> None:

@@ -93,7 +93,11 @@ def _migrate_legacy_providers_json(path: Path) -> None:
 
 
 _SUPPORTED_CHAT_MODELS: frozenset[str] = frozenset(
-    ["OpenAIChatModel", "AnthropicChatModel"],
+    [
+        "OpenAIChatModel",
+        "OpenAIResponsesChatModel",
+        "AnthropicChatModel",
+    ],
 )
 
 
@@ -1283,6 +1287,9 @@ async def test_model_connection(
     try:
         uses_anthropic_protocol = _uses_anthropic_protocol(provider_id, data)
         chat_model_name = _resolve_chat_model_name(provider_id, data)
+        uses_responses_protocol = (
+            chat_model_name == "OpenAIResponsesChatModel"
+        )
     except ValueError as e:
         return {
             "success": False,
@@ -1302,6 +1309,19 @@ async def test_model_connection(
             "model": model_id,
             "messages": [{"role": "user", "content": "hi"}],
             "max_tokens": 1,
+        }
+    elif uses_responses_protocol:
+        chat_url = f"{base_url.rstrip('/')}/responses"
+        headers = _build_remote_provider_headers(
+            provider_id,
+            api_key,
+            chat_model_name=chat_model_name,
+            json_body=True,
+        )
+        test_payload = {
+            "model": model_id,
+            "input": "hi",
+            "max_output_tokens": 1,
         }
     else:
         # Most OpenAI-compatible APIs use the chat completions endpoint
@@ -1394,6 +1414,24 @@ async def test_model_connection(
                         and "content" in result
                         and isinstance(result["content"], list)
                         and len(result["content"]) > 0
+                    ):
+                        return {
+                            "success": True,
+                            "message": (
+                                f"Model '{model_id}' is working correctly."
+                            ),
+                        }
+
+                    if (
+                        uses_responses_protocol
+                        and isinstance(result, dict)
+                        and (
+                            (
+                                isinstance(result.get("output"), list)
+                                and len(result["output"]) > 0
+                            )
+                            or bool(result.get("output_text"))
+                        )
                     ):
                         return {
                             "success": True,

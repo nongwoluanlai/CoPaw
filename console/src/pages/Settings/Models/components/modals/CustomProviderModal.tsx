@@ -121,6 +121,10 @@ export function CustomProviderModal({
                 label: t("models.protocolOpenAI"),
               },
               {
+                value: "OpenAIResponsesChatModel",
+                label: "OpenAI-compatible (Responses API)",
+              },
+              {
                 value: "AnthropicChatModel",
                 label: t("models.protocolAnthropic"),
               },

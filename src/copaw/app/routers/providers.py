@@ -31,7 +31,11 @@ from ...providers import (
 
 router = APIRouter(prefix="/models", tags=["models"])
 
-ChatModelName = Literal["OpenAIChatModel", "AnthropicChatModel"]
+ChatModelName = Literal[
+    "OpenAIChatModel",
+    "OpenAIResponsesChatModel",
+    "AnthropicChatModel",
+]
 
 
 class ProviderConfigRequest(BaseModel):

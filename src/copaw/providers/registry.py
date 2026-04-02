@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from typing import TYPE_CHECKING, List, Optional, Type
@@ -16,9 +17,20 @@ except ImportError:  # pragma: no cover - compatibility fallback
 
 from .models import CustomProviderData, ModelInfo, ProviderDefinition
 from .openai_chat_model_compat import OpenAIChatModelCompat
+from .responses_model import OpenAIResponsesChatModel
 
 if TYPE_CHECKING:
     from .models import ProvidersData
+
+logger = logging.getLogger(__name__)
+
+_SUPPORTED_CHAT_MODELS: frozenset[str] = frozenset(
+    {
+        "OpenAIChatModel",
+        "OpenAIResponsesChatModel",
+        "AnthropicChatModel",
+    },
+)
 
 MODELSCOPE_MODELS: List[ModelInfo] = [
     ModelInfo(
@@ -217,18 +229,39 @@ def get_provider_chat_model(
 
         providers_data = load_providers_json()
 
+    raw_chat_model = ""
     cpd = providers_data.custom_providers.get(provider_id)
     if cpd is not None:
-        return cpd.chat_model
+        raw_chat_model = cpd.chat_model
+    else:
+        settings = providers_data.providers.get(provider_id)
+        if settings and settings.chat_model:
+            raw_chat_model = settings.chat_model
+        else:
+            provider_def = get_provider(provider_id)
+            if provider_def:
+                raw_chat_model = provider_def.chat_model
 
-    settings = providers_data.providers.get(provider_id)
-    if settings and settings.chat_model:
-        return settings.chat_model
+    return normalize_chat_model_name(raw_chat_model, provider_id)
 
-    provider_def = get_provider(provider_id)
-    if provider_def:
-        return provider_def.chat_model
 
+def normalize_chat_model_name(
+    chat_model_name: str | None,
+    provider_id: str,
+) -> str:
+    """Normalize unknown chat model names to OpenAI-compatible default."""
+    normalized = (chat_model_name or "").strip()
+    if not normalized:
+        return "OpenAIChatModel"
+    if normalized in _SUPPORTED_CHAT_MODELS:
+        return normalized
+
+    logger.warning(
+        "Unknown chat_model '%s' for provider '%s', "
+        "fallback to OpenAIChatModel.",
+        normalized,
+        provider_id,
+    )
     return "OpenAIChatModel"
 
 
@@ -347,6 +380,7 @@ def sync_ollama_models(host: Optional[str] = None) -> None:
 
 _CHAT_MODEL_MAP: dict[str, Type[ChatModelBase]] = {
     "OpenAIChatModel": OpenAIChatModelCompat,
+    "OpenAIResponsesChatModel": OpenAIResponsesChatModel,
 }
 if AnthropicChatModel is not None:
     _CHAT_MODEL_MAP["AnthropicChatModel"] = AnthropicChatModel
@@ -361,8 +395,12 @@ def get_chat_model_class(chat_model_name: str) -> Type[ChatModelBase]:
     Returns:
         Chat model class, defaults to OpenAIChatModel-compatible parser.
     """
-    if chat_model_name == "AnthropicChatModel" and AnthropicChatModel is None:
+    normalized_name = normalize_chat_model_name(chat_model_name, "runtime")
+    if (
+        normalized_name == "AnthropicChatModel"
+        and AnthropicChatModel is None
+    ):
         raise ValueError(
             "AnthropicChatModel is unavailable in current agentscope version.",
         )
-    return _CHAT_MODEL_MAP.get(chat_model_name, OpenAIChatModelCompat)
+    return _CHAT_MODEL_MAP.get(normalized_name, OpenAIChatModelCompat)
